@@ -2,6 +2,8 @@
 
 A Home Assistant custom integration for [OpenNVR](https://github.com/open-nvr/open-nvr). It covers live cameras, detections, alerts, controls, recordings and notifications, and needs no MQTT.
 
+**Full documentation:** [docs/index.md](https://github.com/open-nvr/hass-opennvr/blob/main/docs/index.md) covers token scopes, entities, actions, Assist, the media browser, troubleshooting and removal.
+
 ## Installation
 1. In Home Assistant, open **HACS**, search for **OpenNVR** and download it.
 2. Restart Home Assistant.

@@ -2,8 +2,8 @@
 
 One config entry per OpenNVR site (keyed on the server's ``site_id``). The
 entry holds a pyopennvr client and a coordinator fed by a REST refresh plus
-the events websocket; platforms render what the server describes
-(docs/design/home-assistant-integration.md §7).
+the events websocket; platforms render what the server describes (section 7
+of https://github.com/open-nvr/open-nvr/blob/main/docs/design/home-assistant-integration.md).
 """
 
 from __future__ import annotations
