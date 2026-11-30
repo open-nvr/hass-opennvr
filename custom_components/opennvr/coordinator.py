@@ -66,6 +66,10 @@ _LOGGER = logging.getLogger(__name__)
 #: The viewer session's life, and how early it is renewed.
 VIEWER_TTL_S = 600
 VIEWER_RENEW_BEFORE = timedelta(seconds=120)
+#: After the events socket was refused, how long before a good refresh
+#: starts it again (a token that may read but not open the socket must not
+#: make it retry on every refresh).
+STREAM_RETRY_AFTER = timedelta(seconds=60)
 
 KeyListener = Callable[[dict[str, Any]], None]
 
@@ -119,6 +123,8 @@ class OpenNVRCoordinator(DataUpdateCoordinator[OpenNVRSiteData]):
         self._removal_listeners: list[Callable[[str], None]] = []
         #: Recent frames, for diagnostics.
         self.recent_frames: deque[dict[str, Any]] = deque(maxlen=RECENT_FRAMES)
+        #: When the events socket last stopped as ``auth_failed``.
+        self._stream_refused_at: datetime | None = None
 
     # ── REST ─────────────────────────────────────────────────────────────
 
@@ -132,7 +138,7 @@ class OpenNVRCoordinator(DataUpdateCoordinator[OpenNVRSiteData]):
         except OpenNVRNotFoundError as err:
             # No /system/info: an OpenNVR from before Home Assistant support.
             issues.async_raise(self.hass, self.config_entry, "server_too_old",
-                               version="-", server="-")
+                               translation_key="server_without_info")
             raise ConfigEntryError(translation_domain=DOMAIN,
                                    translation_key="server_too_old") from err
         except OpenNVRError as err:
@@ -160,12 +166,11 @@ class OpenNVRCoordinator(DataUpdateCoordinator[OpenNVRSiteData]):
     def _refused(self, err: OpenNVRAuthError) -> Exception:
         """What a refused token means. Refused for the ADDRESS HA calls from:
         a new token with the same settings would not help (firewall issue,
-        retry). Otherwise revoked, expired, or a needed scope removed: reauth."""
-        entry = self.config_entry
+        retry). Otherwise revoked, expired, or a needed scope removed: reauth,
+        which Home Assistant starts for ``ConfigEntryAuthFailed``."""
         if err.code == "token_address":
-            issues.async_raise(self.hass, entry, "firewall_blocked")
+            issues.async_raise(self.hass, self.config_entry, "firewall_blocked")
             return UpdateFailed(translation_domain=DOMAIN, translation_key="firewall_blocked")
-        issues.async_raise(self.hass, entry, "token_revoked")
         return ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="auth_failed")
 
     async def _async_update_data(self) -> OpenNVRSiteData:
@@ -199,6 +204,7 @@ class OpenNVRCoordinator(DataUpdateCoordinator[OpenNVRSiteData]):
             raise UpdateFailed(translation_domain=DOMAIN, translation_key="unexpected",
                                translation_placeholders={"error": str(err)}) from err
         issues.async_check_site(self.hass, self.config_entry, info)
+        self._restart_refused_stream()
         if catalog is None:  # 304: unchanged
             catalog = old.catalog if old else EntityCatalog(etag="", descriptors=())
         chosen = self.config_entry.options.get(CONF_CAMERAS)
@@ -377,9 +383,23 @@ class OpenNVRCoordinator(DataUpdateCoordinator[OpenNVRSiteData]):
     def _on_stream_state(self, state: str) -> None:
         _LOGGER.debug("OpenNVR events stream: %s", state)
         if state == "auth_failed":
-            # The token was revoked or its scopes changed while connected.
-            issues.async_raise(self.hass, self.config_entry, "token_revoked")
-            self.config_entry.async_start_reauth(self.hass)
+            # The socket's ticket was refused, and the stream has stopped.
+            # Revoked, or a passing refusal? A refresh tells: if the token is
+            # refused there too, it raises ConfigEntryAuthFailed (reauth);
+            # otherwise a later good refresh starts the stream again.
+            self._stream_refused_at = dt_util.utcnow()
+            self._refresh_soon()
+
+    @callback
+    def _restart_refused_stream(self) -> None:
+        refused = self._stream_refused_at
+        if (refused is None or self._stream is None
+                or self._stream.state != "auth_failed"
+                or dt_util.utcnow() - refused < STREAM_RETRY_AFTER):
+            return
+        _LOGGER.debug("Starting the OpenNVR events stream again")
+        self._stream_refused_at = None
+        self.async_start_stream()
 
     @callback
     def _on_frame(self, frame: dict[str, Any]) -> None:

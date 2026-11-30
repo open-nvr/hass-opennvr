@@ -1,5 +1,4 @@
-# CI of the hass-opennvr repository (after the split from open-nvr; inert
-# inside the monorepo, where .github/workflows/ci.yml runs these checks).
+# CI: hassfest, the HACS action and the tests.
 name: Validate
 
 on:

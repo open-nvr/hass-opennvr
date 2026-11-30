@@ -15,7 +15,7 @@ from homeassistant.components.alarm_control_panel import (
     AlarmControlPanelEntityFeature,
     AlarmControlPanelState,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -34,8 +34,26 @@ MANAGE_SCOPE = "settings.manage"
 async def async_setup_entry(hass: HomeAssistant, entry: OpenNVRConfigEntry,
                             async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     coordinator = entry.runtime_data.coordinator
-    if coordinator.data.info.has("site_mode") and coordinator.data.site_mode is not None:
-        async_add_entities([OpenNVRSiteAlarm(coordinator)])
+    added = False
+
+    @callback
+    def add_new() -> None:
+        nonlocal added
+        data = coordinator.data
+        if not added and data.info.has("site_mode") and data.site_mode is not None:
+            added = True
+            async_add_entities([OpenNVRSiteAlarm(coordinator)])
+
+    @callback
+    def forget(key: str) -> None:
+        # Pruned (the site mode went away): add the panel again if it returns.
+        nonlocal added
+        if key == KEY:
+            added = False
+
+    add_new()
+    entry.async_on_unload(coordinator.async_add_listener(add_new))
+    entry.async_on_unload(coordinator.async_add_removal_listener(forget))
 
 
 class OpenNVRSiteAlarm(OpenNVREntity, AlarmControlPanelEntity):

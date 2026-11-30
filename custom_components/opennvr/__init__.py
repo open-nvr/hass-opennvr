@@ -12,13 +12,14 @@ from dataclasses import dataclass
 
 from pyopennvr import OpenNVRClient
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_API_TOKEN, CONF_URL, CONF_VERIFY_SSL
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
+from . import issues
 from .const import DOMAIN, PLATFORMS
 from .coordinator import OpenNVRCoordinator
 from .descriptor import async_prune, wanted_device_identifiers
@@ -89,9 +90,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenNVRConfigEntry) -> b
 async def async_remove_config_entry_device(hass: HomeAssistant, entry: OpenNVRConfigEntry,
                                            device: dr.DeviceEntry) -> bool:
     """Let the user delete a device OpenNVR no longer has."""
+    if entry.state is not ConfigEntryState.LOADED:
+        return False  # without the site's data, we can't tell what it still has
     return not device.identifiers & wanted_device_identifiers(entry.runtime_data.coordinator)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: OpenNVRConfigEntry) -> bool:
     """Unload a config entry; the events stream stops via async_on_unload."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        issues.async_clear_all(hass, entry)
+    return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: OpenNVRConfigEntry) -> None:
+    """The entry was deleted: none of its repairs apply any more."""
+    issues.async_clear_all(hass, entry)

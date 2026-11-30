@@ -243,13 +243,43 @@ async def test_other_frames_are_forwarded(
 
 async def test_revoked_while_connected_starts_reauth(
         hass: HomeAssistant, mock_client: MagicMock, mock_stream: type[FakeStream]) -> None:
+    """The socket refused, and REST refuses too: the token is gone."""
     entry = create_mock_config_entry()
     await setup_mock_config_entry(hass, entry)
     [stream] = mock_stream.instances
+    mock_client.get_cameras.side_effect = OpenNVRAuthError("revoked", 401)
+    stream.state = "auth_failed"
     stream.on_state("auth_failed")
     await hass.async_block_till_done()
     [flow] = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     assert flow["context"]["source"] == SOURCE_REAUTH
+
+
+async def test_a_refused_socket_with_working_rest_restarts_the_stream(
+        hass: HomeAssistant, mock_client: MagicMock, mock_stream: type[FakeStream],
+        freezer: FrozenDateTimeFactory) -> None:
+    """A passing refusal of the socket's ticket must not end push updates
+    for good, nor ask for a new token REST still accepts."""
+    entry = create_mock_config_entry()
+    await setup_mock_config_entry(hass, entry)
+    coordinator = entry.runtime_data.coordinator
+    coordinator.async_add_listener(lambda: None)
+    [stream] = mock_stream.instances
+    refreshes = coordinator.refreshes
+    stream.state = "auth_failed"
+    stream.on_state("auth_failed")
+    await hass.async_block_till_done()
+    assert coordinator.refreshes == refreshes + 1          # checked at once
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert len(mock_stream.instances) == 1                 # not straight away
+    freezer.tick(61)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(mock_stream.instances) == 2
+    assert coordinator.stream is mock_stream.instances[1]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert mock_stream.instances[1].stopped
 
 
 async def test_refresh_auth_failure_starts_reauth_and_outage_marks_unavailable(

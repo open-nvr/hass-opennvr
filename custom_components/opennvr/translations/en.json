@@ -13,7 +13,7 @@
         "data_description": {
           "url": "The address you open OpenNVR at, for example https://192.168.1.20",
           "api_token": "Starts with onvr_. Shown once when the token is created.",
-          "verify_ssl": "Turn off for OpenNVR's default self-signed certificate."
+          "verify_ssl": "Turn off for OpenNVR's default self-signed certificate. The connection is then not protected against interception; install a trusted certificate on OpenNVR to keep this on."
         }
       },
       "cameras": {
@@ -21,6 +21,9 @@
         "description": "Choose the cameras to add from {site}. With all of them selected, cameras added to OpenNVR later appear too.\n\nScopes this token lacks (the features that need them stay unavailable): {missing_scopes}",
         "data": {
           "cameras": "Cameras"
+        },
+        "data_description": {
+          "cameras": "Leave all selected to include cameras added to OpenNVR later."
         }
       },
       "zeroconf_confirm": {
@@ -40,6 +43,9 @@
         "description": "The API token for {name} no longer works (revoked, expired, or missing a scope it needs). Enter a new one.",
         "data": {
           "api_token": "API token"
+        },
+        "data_description": {
+          "api_token": "Create a new token in OpenNVR under Settings > API Tokens."
         }
       },
       "reconfigure": {
@@ -50,7 +56,9 @@
           "verify_ssl": "Verify SSL certificate"
         },
         "data_description": {
-          "api_token": "Leave blank to keep the current token."
+          "url": "The address you open OpenNVR at, for example https://192.168.1.20",
+          "api_token": "Leave blank to keep the current token.",
+          "verify_ssl": "Turn off for OpenNVR's default self-signed certificate. The connection is then not protected against interception; install a trusted certificate on OpenNVR to keep this on."
         }
       }
     },
@@ -167,20 +175,6 @@
     }
   },
   "issues": {
-    "token_revoked": {
-      "title": "OpenNVR API token no longer works",
-      "fix_flow": {
-        "step": {
-          "confirm": {
-            "title": "Enter a new API token",
-            "description": "The API token for {name} was refused: it was revoked, expired, or lost a scope Home Assistant needs. Create a new token in OpenNVR under Settings > API Tokens, then continue to enter it."
-          }
-        },
-        "abort": {
-          "entry_removed": "The OpenNVR entry no longer exists."
-        }
-      }
-    },
     "token_expiring": {
       "title": "OpenNVR API token expires soon",
       "fix_flow": {
@@ -203,6 +197,10 @@
       "title": "OpenNVR server too old",
       "description": "{name} runs OpenNVR {server} (contract {version}), which this integration cannot use. Update OpenNVR."
     },
+    "server_without_info": {
+      "title": "OpenNVR server too old",
+      "description": "{name} runs an OpenNVR version from before Home Assistant support, which this integration cannot use. Update OpenNVR."
+    },
     "integration_too_old": {
       "title": "OpenNVR integration too old",
       "description": "{name} runs OpenNVR {server}, which speaks contract {version}. This version of the integration does not support it: update the OpenNVR integration."
@@ -218,10 +216,6 @@
     "clock_skew": {
       "title": "OpenNVR and Home Assistant clocks differ",
       "description": "The clocks of {name} and Home Assistant differ by {seconds} seconds. Signed links and token expiry follow OpenNVR's clock, so notifications can carry links that have already expired. Enable time synchronisation (NTP) on both machines."
-    },
-    "ssl_unverified": {
-      "title": "OpenNVR certificate is not verified",
-      "description": "Home Assistant connects to {name} without verifying its certificate (OpenNVR's default certificate is self-signed). Anyone who can intercept that connection could read the API token. Install a trusted certificate on OpenNVR, then reconfigure the integration with certificate verification on."
     },
     "mqtt_duplicate": {
       "title": "OpenNVR entities may appear twice",

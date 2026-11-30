@@ -33,13 +33,16 @@ A card calls the websocket command `opennvr/card_session`. It gets back a creden
 
 ## Repairs
 Home Assistant raises a repair, and clears it once fixed, when:
-- the token no longer works, or expires within 7 days (the fix asks for a new token);
+- the token expires within 7 days (the fix asks for a new token);
 - the token may not be used from Home Assistant's address;
 - the server is too old for the integration, or the integration too old for the server;
 - OpenNVR advertises no WebRTC address other devices can reach (`MEDIAMTX_WEBRTC_HOSTS`);
 - Home Assistant asked for an RTSP stream that OpenNVR doesn't publish;
 - the two clocks differ by more than a minute;
-- certificate verification is off.
+- OpenNVR also publishes MQTT discovery while Home Assistant's MQTT integration is set up, so every entity would appear twice;
+- OpenNVR's deprecated Home Assistant relay app is still on, so alerts would appear twice.
+
+A token that no longer works (revoked, expired or missing a scope) starts Home Assistant's reauthentication instead.
 
 ## Development
 **Tests** need Python 3.14.2 or newer on Linux or macOS (Home Assistant 2026.9 doesn't support Windows; use WSL or a container there). From this repository's root:

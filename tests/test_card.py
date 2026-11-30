@@ -83,6 +83,10 @@ async def test_passthrough(hass: HomeAssistant, hass_client: ClientSessionGenera
     assert resp.status == 200 and await resp.json() == {"results": [], "semantic": False}
     call = mock_client.request.call_args
     assert call.args == ("GET", "/search") and call.kwargs["params"] == {"q": "car", "limit": "5"}
+    # A signed path's Home Assistant signature is not passed on to OpenNVR.
+    resp = await client.get(
+        f"/api/opennvr/{SITE_ID}/passthrough/api/v1/search?q=car&authSig=abc")
+    assert mock_client.request.call_args.kwargs["params"] == {"q": "car"}
     for bad in ("api/v1/api-tokens", "api/v1/users/", "api/v1/cameras/../api-tokens",
                 "api/v1/cameras/%2e%2e/api-tokens", "etc/passwd"):
         mock_client.request.reset_mock()

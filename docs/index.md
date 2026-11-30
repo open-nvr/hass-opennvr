@@ -51,7 +51,7 @@ Go to **Settings > Devices & services > Add integration > OpenNVR**. OpenNVR ser
 |---|---|
 | URL | The address you open OpenNVR at, for example `https://192.168.1.20`. |
 | API token | The token created above. It starts with `onvr_`. |
-| Verify SSL certificate | Turn this off for OpenNVR's default self-signed certificate. A repair then suggests installing a trusted certificate. |
+| Verify SSL certificate | Turn this off for OpenNVR's default self-signed certificate. The connection is then not protected against interception, so prefer installing a trusted certificate on OpenNVR. |
 | Cameras | The cameras to add. Leave them all selected to include cameras added to OpenNVR later. |
 
 The setup step lists any recommended scope the token lacks.

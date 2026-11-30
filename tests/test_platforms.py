@@ -363,6 +363,51 @@ async def test_a_pruned_descriptor_that_returns_gets_its_entity_back(
     assert hass.states.get(entity_id).state == "Home"
 
 
+async def _refreshes(hass: HomeAssistant, freezer: FrozenDateTimeFactory, n: int) -> None:
+    for _ in range(n):
+        freezer.tick(31)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+
+
+async def test_a_pruned_camera_that_returns_gets_its_entity_back(
+        hass: HomeAssistant, catalog_client: MagicMock, mock_stream: type[FakeStream],
+        freezer: FrozenDateTimeFactory) -> None:
+    """A camera out of the token's view for a while is pruned; once it is
+    back, its camera entity is created again without a reload."""
+    entry = await _setup(hass)
+    entry.runtime_data.coordinator.async_add_listener(lambda: None)
+    ent_reg = er.async_get(hass)
+    uid = f"{SITE_ID}:camera.3"
+    assert ent_reg.async_get_entity_id("camera", DOMAIN, uid)
+    cameras = catalog_client.get_cameras.return_value
+    catalog_client.get_cameras.return_value = [c for c in cameras if c.id != 3]
+    await _refreshes(hass, freezer, 3)
+    assert ent_reg.async_get_entity_id("camera", DOMAIN, uid) is None      # pruned
+    catalog_client.get_cameras.return_value = cameras
+    await _refreshes(hass, freezer, 1)
+    entity_id = ent_reg.async_get_entity_id("camera", DOMAIN, uid)
+    assert entity_id is not None and hass.states.get(entity_id) is not None
+
+
+async def test_a_pruned_alarm_panel_that_returns_gets_its_entity_back(
+        hass: HomeAssistant, catalog_client: MagicMock, mock_stream: type[FakeStream],
+        freezer: FrozenDateTimeFactory) -> None:
+    entry = await _setup(hass)
+    entry.runtime_data.coordinator.async_add_listener(lambda: None)
+    ent_reg = er.async_get(hass)
+    uid = f"{SITE_ID}:site.alarm"
+    assert ent_reg.async_get_entity_id("alarm_control_panel", DOMAIN, uid)
+    mode = catalog_client.get_site_mode.return_value
+    catalog_client.get_site_mode.return_value = None
+    await _refreshes(hass, freezer, 3)
+    assert ent_reg.async_get_entity_id("alarm_control_panel", DOMAIN, uid) is None
+    catalog_client.get_site_mode.return_value = mode
+    await _refreshes(hass, freezer, 1)
+    entity_id = ent_reg.async_get_entity_id("alarm_control_panel", DOMAIN, uid)
+    assert entity_id is not None and hass.states.get(entity_id) is not None
+
+
 async def test_catalogue_changes_reach_live_entities(
         hass: HomeAssistant, catalog_client: MagicMock, mock_stream: type[FakeStream],
         freezer: FrozenDateTimeFactory) -> None:
