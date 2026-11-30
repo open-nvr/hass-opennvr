@@ -2,7 +2,11 @@
 
 A Home Assistant custom integration for [OpenNVR](https://github.com/open-nvr/open-nvr). It covers live cameras, detections, alerts, controls, recordings and notifications, and needs no MQTT.
 
-**Status:** in development. It isn't installable by end users until `pyopennvr` is published on PyPI and this folder is split into its own repository. See `docs/design/home-assistant-integration.md` and the implementation plan next to it.
+## Installation
+1. In Home Assistant, open **HACS**, search for **OpenNVR** and download it.
+2. Restart Home Assistant.
+
+To install by hand instead, copy `custom_components/opennvr` into your Home Assistant `config/custom_components` folder and restart Home Assistant.
 
 ## Setup
 1. In OpenNVR, open **Settings > API Tokens** and create a token with the Home Assistant preset. The secret is shown once.
@@ -36,6 +40,13 @@ Home Assistant raises a repair, and clears it once fixed, when:
 - certificate verification is off.
 
 ## Development
-- **Tests:** run `scripts/ha-dev/test-integration.ps1` from the open-nvr repo root. Tests run in a Linux Python 3.14 container, because Home Assistant 2026.9 needs Python ≥ 3.14.2 and doesn't support Windows.
-- **Live instance:** run `scripts/ha-dev/run-ha.ps1` to start a dev Home Assistant with this integration mounted.
-- **End to end:** `scripts/ha-dev/e2e-ha.ps1` starts a fresh Home Assistant against the running OpenNVR. It onboards HA, adds the integration through the config flow, and checks entities, occupancy, restart, audit correlation and the revoked-token repair. It turns one camera's detection off and on again, and removes its token and entry at the end.
+**Tests** need Python 3.14.2 or newer on Linux or macOS (Home Assistant 2026.9 doesn't support Windows; use WSL or a container there). From this repository's root:
+
+```sh
+pip install "pytest-homeassistant-custom-component==0.13.365" "PyTurboJPEG==1.8.3" "pyopennvr==0.1.0"
+python -m pytest -q -p no:cacheprovider --cov=custom_components.opennvr
+```
+
+CI (`.github/workflows/validate.yml`) runs the same tests, plus hassfest and the HACS action.
+
+**Live and end-to-end testing** scripts are in the OpenNVR repository under [`scripts/ha-dev/`](https://github.com/open-nvr/open-nvr/tree/main/scripts/ha-dev): `run-ha.ps1` starts a dev Home Assistant with the integration mounted, and `e2e-ha.ps1` runs Home Assistant against a running OpenNVR through the config flow. They work on the integration's copy inside that repository (`integrations/home-assistant/hass-opennvr`), not on a clone of this one.

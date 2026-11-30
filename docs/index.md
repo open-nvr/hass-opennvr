@@ -20,12 +20,10 @@ Most entities are **described by the OpenNVR server**. When OpenNVR, or an AI ap
 
 ## Installation
 
-**Development status:** the integration is not installable by end users until its library, `pyopennvr`, is published on PyPI. Until then, use the development setup in the repository README.
-
-Once it is published:
-
-1. In HACS, add this repository as a custom repository (type *Integration*) and install **OpenNVR**, or copy `custom_components/opennvr` into your `config/custom_components` folder.
+1. In Home Assistant, open **HACS**, search for **OpenNVR** and download it.
 2. Restart Home Assistant.
+
+To install by hand instead, copy `custom_components/opennvr` into your Home Assistant `config/custom_components` folder and restart Home Assistant.
 
 ### Create an API token in OpenNVR
 
