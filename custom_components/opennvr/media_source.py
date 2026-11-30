@@ -136,7 +136,7 @@ class OpenNVRMediaSource(MediaSource):
             if kind == "rec" and len(parts) == 4:
                 start = datetime.fromtimestamp(int(parts[3]), dt_util.UTC)
                 return PlayMedia(clip_path(entry_id, int(parts[2]), start, 3600), "video/mp4")
-        except (IndexError, ValueError) as err:
+        except (IndexError, ValueError, OverflowError, OSError) as err:
             raise Unresolvable(f"Not an OpenNVR media id: {item.identifier}") from err
         raise Unresolvable(f"Not an OpenNVR media id: {item.identifier}")
 

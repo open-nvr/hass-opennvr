@@ -105,6 +105,9 @@ async def test_unknown_ids(hass: HomeAssistant, entry) -> None:
 
     with pytest.raises(Unresolvable):
         await async_resolve_media(hass, f"{ROOT}/{entry.entry_id}/nope/1", None)
+    with pytest.raises(Unresolvable):     # a time no clip can have
+        await async_resolve_media(hass, f"{ROOT}/{entry.entry_id}/rec/1/99999999999999999999",
+                                  None)
     with pytest.raises(BrowseError):
         await async_browse_media(hass, f"{ROOT}/{entry.entry_id}/events/99")
     with pytest.raises(BrowseError):
@@ -138,6 +141,7 @@ async def test_proxy_streams_signed_media(
     "/api/opennvr/{entry}/event/5/../../secrets",
     "/api/opennvr/{entry}/event/5/not_an_image",
     "/api/opennvr/{entry}/clip/1/1789725600/99999",
+    "/api/opennvr/{entry}/clip/1/99999999999999999999/30",
     "/api/opennvr/nope/event/5/evidence",
 ])
 async def test_proxy_refuses(hass: HomeAssistant, entry, mock_client: MagicMock,

@@ -56,6 +56,8 @@ URL_BASE = f"/api/{DOMAIN}"
 SIGNED_TTL_S = 120
 #: The server's own limit for one clip.
 MAX_CLIP_S = 3600
+#: The query parameter of a Home Assistant signed path (``async_sign_path``).
+HA_SIGN_PARAM = "authSig"
 EVENT_IMAGES = ("evidence", "scene", "plate", "plate_frame")
 ALERT_IMAGE_NAME = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 #: OpenNVR's signed-media token: ``m1.<payload>.<signature>``, base64url.
@@ -205,8 +207,11 @@ class ClipView(_MediaView):
             raise web.HTTPNotFound
         if int(camera_id) not in self._entry(entry_id).runtime_data.coordinator.data.cameras:
             raise web.HTTPNotFound  # a camera this entry doesn't show
+        try:
+            begin = datetime.fromtimestamp(int(start), UTC).isoformat()
+        except (OverflowError, OSError, ValueError) as err:
+            raise web.HTTPNotFound from err  # a time no clip can have
         client = await self._client(entry_id)
-        begin = datetime.fromtimestamp(int(start), UTC).isoformat()
         return await self._proxy(request, client, lambda: client.sign_media(
             "clip", camera_id=int(camera_id), start=begin, duration_s=duration,
             ttl_s=SIGNED_TTL_S))
@@ -276,7 +281,9 @@ class PassthroughView(_MediaView):
             raise web.HTTPNotFound
         try:
             client = await entry.runtime_data.coordinator.async_viewer_client()
-            data = await client.request("GET", full[len("/api/v1"):], params=dict(request.query))
+            # Home Assistant's own signature (a signed path) is not OpenNVR's.
+            params = {k: v for k, v in request.query.items() if k != HA_SIGN_PARAM}
+            data = await client.request("GET", full[len("/api/v1"):], params=params)
         except OpenNVRNotFoundError as err:
             raise web.HTTPNotFound from err
         except OpenNVRAuthError as err:

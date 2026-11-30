@@ -71,8 +71,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenNVRConfigEntry,
         if new:
             async_add_entities(OpenNVRCamera(coordinator, cid) for cid in new)
 
+    @callback
+    def forget(key: str) -> None:
+        # Pruned (the camera left the token's view): add it again if it returns.
+        kind, _, cid = key.partition(".")
+        if kind == "camera" and cid.isdigit():
+            added.discard(int(cid))
+
     add_new()
     entry.async_on_unload(coordinator.async_add_listener(add_new))
+    entry.async_on_unload(coordinator.async_add_removal_listener(forget))
 
 
 class OpenNVRCamera(OpenNVREntity, Camera):

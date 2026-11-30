@@ -45,12 +45,14 @@ async def _tick(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
     await hass.async_block_till_done()
 
 
-async def test_healthy_site_raises_only_ssl(hass: HomeAssistant, mock_client: MagicMock,
-                                            mock_stream: type[FakeStream]) -> None:
+async def test_healthy_site_raises_nothing(hass: HomeAssistant, mock_client: MagicMock,
+                                           mock_stream: type[FakeStream]) -> None:
+    """Certificate verification off (OpenNVR's default self-signed
+    certificate) is the user's choice in the config flow, not a repair."""
     mock_client.get_system_info.return_value = _now_info()
     entry = create_mock_config_entry()           # verify_ssl off
     await setup_mock_config_entry(hass, entry)
-    assert _issues(hass, entry) == {"ssl_unverified"}
+    assert _issues(hass, entry) == set()
     verified = create_mock_config_entry(unique_id="other", data={
         CONF_URL: "https://b", CONF_API_TOKEN: TOKEN, CONF_VERIFY_SSL: True})
     mock_client.get_system_info.return_value = _now_info(site_id="other")
@@ -94,32 +96,38 @@ async def test_expiry_far_away_is_fine(hass: HomeAssistant, mock_client: MagicMo
     assert "token_expiring" not in _issues(hass, entry)
 
 
-async def test_revoked_raises_then_clears(hass: HomeAssistant, mock_client: MagicMock,
-                                          mock_stream: type[FakeStream],
-                                          freezer: FrozenDateTimeFactory) -> None:
-    good = _now_info()
-    mock_client.get_system_info.return_value = good
+async def test_revoked_is_reauth_not_a_repair(hass: HomeAssistant, mock_client: MagicMock,
+                                              mock_stream: type[FakeStream],
+                                              freezer: FrozenDateTimeFactory) -> None:
+    """Home Assistant's reauthentication already asks for a new token; a
+    repair that does the same would only ask twice."""
+    mock_client.get_system_info.return_value = _now_info()
     entry = create_mock_config_entry()
     await setup_mock_config_entry(hass, entry)
     entry.runtime_data.coordinator.async_add_listener(lambda: None)
     mock_client.get_cameras.side_effect = OpenNVRAuthError("revoked", 401)
     await _tick(hass, freezer)
-    assert "token_revoked" in _issues(hass, entry)
-    mock_client.get_cameras.side_effect = None
-    mock_client.get_system_info.return_value = _now_info()
-    await hass.config_entries.async_reload(entry.entry_id)
-    await hass.async_block_till_done()
-    assert "token_revoked" not in _issues(hass, entry)
+    [flow] = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert flow["context"]["source"] == SOURCE_REAUTH
+    assert _issues(hass, entry) == set()
 
 
-async def test_revoked_on_the_socket(hass: HomeAssistant, mock_client: MagicMock,
-                                     mock_stream: type[FakeStream]) -> None:
-    mock_client.get_system_info.return_value = _now_info()
+async def test_issues_go_with_their_entry(hass: HomeAssistant, mock_client: MagicMock,
+                                          mock_stream: type[FakeStream]) -> None:
+    mock_client.get_system_info.return_value = _now_info(relay_installed=True)
     entry = create_mock_config_entry()
     await setup_mock_config_entry(hass, entry)
-    mock_stream.instances[0].on_state("auth_failed")
+    assert _issues(hass, entry) == {"relay_duplicate"}
+    assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
-    assert "token_revoked" in _issues(hass, entry)
+    assert _issues(hass, entry) == set()
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _issues(hass, entry) == {"relay_duplicate"}
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _issues(hass, entry) == set()
 
 
 async def test_refused_address_is_a_firewall_issue_not_reauth(
@@ -153,6 +161,8 @@ async def test_server_without_system_info(hass: HomeAssistant, mock_client: Magi
     await setup_mock_config_entry(hass, entry)
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert "server_too_old" in _issues(hass, entry)
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, f"server_too_old_{entry.entry_id}")
+    assert issue.translation_key == "server_without_info"
 
 
 async def test_clock_skew(hass: HomeAssistant, mock_client: MagicMock,
